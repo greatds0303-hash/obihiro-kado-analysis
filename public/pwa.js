@@ -82,6 +82,7 @@ function updateAll(){
   renderLatestCompare();renderRateCompare();renderRanking();renderTable();drawChart();refreshNetwork()
 }
 
+function averageBasis(r){return r?.fallbackDays?(r.period?`15・19時平均を${r.fallbackDays}日含む`:'15・19時平均'):'';}
 function deltaHtml(value,unit){return `<span class="delta ${value>0?'pos':value<0?'neg':''}">${value==null?'比較なし':fmtDelta(value)+unit}</span>`;}
 function renderShareAlerts(){
  const result=shareDeclineAlerts(S,{target:TARGET,time:$('alertTime').value});
@@ -100,7 +101,7 @@ function renderLatestCustomerKpi(){
  const source=mode==='average'?averageTrendRows(S):S.summaries.filter(row=>row.time===Number(mode));
  const row=source.filter(row=>row.store===store&&(!$('from').value||row.date>=$('from').value)&&(!$('to').value||row.date<=$('to').value)).sort((a,b)=>b.date.localeCompare(a.date))[0];
  $('kLatest').textContent=Number.isFinite(row?.customers)?row.customers.toLocaleString('ja-JP'):mode==='average'&&row?'未取得':'-';
- $('latestCustomerInfo').textContent=`${store}${row?' / '+row.date:''}${mode==='average'?(row?.complete?' / 11・15・19時平均':row?' / 3回分未取得':' / データなし'):row?'':' / データなし'}`;
+ $('latestCustomerInfo').textContent=`${store}${row?' / '+row.date:''}${mode==='average'?(row?.complete?' / '+row.averageBasis:row?' / 3回分未取得':' / データなし'):row?'':' / データなし'}`;
 }
 function selectTime(time){
  $('time').value=time;$('latestTime').value=time||'average';$('rateCompareTime').value=time;$('chartAggregation').value=time?'time':'average';
@@ -210,7 +211,7 @@ function renderTable(){
    $('monthlyCustomerGrowth').innerHTML=`<b>★ ${esc(growth.month.slice(0,7))} 客数増加ランキング</b><p class="small">11・15・19時の1日平均 / 前月 ${esc(growth.previousMonth.slice(0,7))} の平均との比較<br>対象：${esc(growth.from)}〜${esc(growth.to)}${growth.partial?'（月の一部）':''}<br>比較できた ${growth.comparedStores}店舗 / 客数の増加人数が大きい順<br>種別のシェアは、その種別の全報告店舗の客数から計算します。</p>`+(growth.gainers.length?growth.gainers.map(r=>`<div class="growth-entry" data-growth-store="${esc(r.store)}"><b>${r.rank}位 ${esc(r.store)}</b><br><strong>+${number(r.delta)}名</strong> ${r.changePercent==null?'（前月0名）':`（+${number(r.changePercent)}%）`}<br><span class="small">前月 ${number(r.previousCustomers)}名 → 対象月 ${number(r.customers)}名 / 対象月${r.days||0}日・前月${r.previousDays}日を集計</span>${monthRateGrowth(r.store,growth.month,rateChanges)}</div>`).join(''):`<p>${growth.comparedStores?'前月より客数が増加した店舗はありません。':'前月の比較データがありません。'}</p>`);
   }
   const totals=selectedRange(source),val=(v,unit='')=>Number.isFinite(v)?v.toLocaleString('ja-JP')+unit:'未取得';
-  const metrics=r=>r?`客数 <b>${val(r.customers,'名')}</b><br>シェア ${val(r.share,'%')}<br>稼働率 ${val(r.util,'%')}<br>総台数 ${val(r.storeTotal,'台')}`:'未取得';
+  const metrics=r=>r?`客数 <b>${val(r.customers,'名')}</b><br>シェア ${val(r.share,'%')}<br>稼働率 ${val(r.util,'%')}<br>総台数 ${val(r.storeTotal,'台')}${averageBasis(r)?'<br>'+averageBasis(r):''}`:'未取得';
   const summaryRow=$('summaryAggregation').value!=='range'?'':'<tr class="period-average"><td><b>指定期間の平均</b><br>'+esc($('from').value)+'〜'+esc($('to').value)+'</td>'+stores.map(store=>`<td data-store="${esc(store)}">${metrics(totals.find(r=>r.store===store))}</td>`).join('')+'</tr>';
   $('tableWrap').innerHTML='<table class="store-matrix"><thead><tr><th>日付・集計</th>'+stores.map(store=>`<th>${esc(store)}</th>`).join('')+'</tr>'+summaryRow+'</thead><tbody>'+($('summaryAggregation').value==='range'?[]:keys.slice(0,1000)).map(key=>{
    const [date,time]=JSON.parse(key),prior=time==='月平均'?comparisonDate(date,'month'):null,label=time==='月平均'?date.slice(0,7)+' 月平均（11・15・19時）':date+'<br>'+(time==='1日平均'?'1日平均（11・15・19時）':time+'時');
@@ -242,7 +243,7 @@ function renderDetailCharts(){
  const val=(v,unit='')=>Number.isFinite(v)?v.toLocaleString('ja-JP')+unit:'未取得';
  const diff=(v,unit)=>v==null?'比較なし':`<span style="color:${v<0?'#c13d3d':'#172033'}">${v>0?'+':''}${v}${unit}</span>`;
  const rangeStart=from||uniq(raw.map(r=>r.date))[0],rangeEnd=to||uniq(raw.map(r=>r.date)).at(-1),totals=rangeTrendRows(raw,rangeStart,rangeEnd);
- const metrics=r=>r?`平均客数 <b>${val(r.customers,'名')}</b><br>シェア ${val(r.share,'%')}<br>稼働率 ${val(r.util,'%')}<br>台数（平均） <b>${val(r.machines,'台')}</b>${Number.isFinite(r.machinesMin)?'<br>台数範囲 '+val(r.machinesMin,'台')+'〜'+val(r.machinesMax,'台'):''}`:'未取得';
+ const metrics=r=>r?`平均客数 <b>${val(r.customers,'名')}</b><br>シェア ${val(r.share,'%')}<br>稼働率 ${val(r.util,'%')}${averageBasis(r)?'<br>'+averageBasis(r):''}<br>台数（平均） <b>${val(r.machines,'台')}</b>${Number.isFinite(r.machinesMin)?'<br>台数範囲 '+val(r.machinesMin,'台')+'〜'+val(r.machinesMax,'台'):''}`:'未取得';
  $('detailChartValues').innerHTML='<table class="store-matrix"><thead><tr><th>日付・期間</th>'+stores.map(store=>`<th>${esc(store)}</th>`).join('')+'</tr><tr class="period-average"><td><b>指定期間の平均</b><br>'+esc(rangeStart||'')+'〜'+esc(rangeEnd||'')+'</td>'+stores.map(store=>{const row=totals.find(r=>r.store===store);return `<td data-store="${esc(store)}">${metrics(row)}<br>取得 ${row?.days||0}日</td>`;}).join('')+'</tr></thead><tbody>'+dates.map(date=>{
   const sample=rows.find(r=>r.date===date),prior=comparisonDate(date,period==='month'?'month':period==='week'?'7':'1');
   return `<tr><td>${date}${sample?.periodEnd?'〜'+sample.periodEnd:''}<br>比較 ${prior||'なし'}</td>`+stores.map(store=>{
@@ -299,7 +300,7 @@ function drawChart(){
  for(const [id,key,unit] of [['chart','customers','名'],['shareChart','share','%'],['utilChart','util','%']]){
   const canvas=$(id);
   canvas.setAttribute('aria-label',`${selected.length}店舗 ${timeLabel} ${group||rate||'店舗総合'} ${key==='customers'?'客数':key==='share'?'シェア':'稼働率'}推移`);
-  drawTrend(canvas,{rows,dates,stores:selected,colors,key,unit,target:TARGET,date:chartDate,totalLabel:period!=='day'?'全店1日平均客数':average?'3回取得店の平均客数':'全店客数',wide:$('chartZoom').value==='wide',onDate:day=>{chartDate=day;drawChart();}});
+  drawTrend(canvas,{rows,dates,stores:selected,colors,key,unit,target:TARGET,date:chartDate,totalLabel:period!=='day'?'全店1日平均客数':average?'取得店の平均客数':'全店客数',wide:$('chartZoom').value==='wide',onDate:day=>{chartDate=day;drawChart();}});
  }
 }
 
@@ -337,12 +338,12 @@ $('marketOverview').addEventListener('click',event=>{
 function renderDailyAverage(rows){
  const day=chartDate||rows.map(r=>r.date).sort().at(-1);
  const current=rows.filter(r=>r.date===day);
- $('dailyAverage').innerHTML=current.length?'<table><thead><tr><th>日付 / 店舗</th><th>平均客数</th><th>平均稼働率</th><th>平均シェア</th></tr></thead><tbody>'+current.map(r=>`<tr><td>${r.date}${r.periodEnd?'〜'+r.periodEnd:''}<br>${esc(r.store)}${r.days!=null?'<br>'+r.days+'日分 / 期間内'+r.periodDays+'取得日':''}</td><td>${r.complete?r.customers+'名':'3回分未取得（'+r.hours.join('・')+'時のみ）'}</td><td>${r.util==null?'-':r.util+'%'}</td><td>${r.share==null?'-':r.share+'%'}</td></tr>`).join('')+'</tbody></table>':'<p>データなし</p>';
+ $('dailyAverage').innerHTML=current.length?'<table><thead><tr><th>日付 / 店舗</th><th>平均客数</th><th>平均稼働率</th><th>平均シェア</th></tr></thead><tbody>'+current.map(r=>`<tr><td>${r.date}${r.periodEnd?'〜'+r.periodEnd:''}<br>${esc(r.store)}${r.days!=null?'<br>'+r.days+'日分 / 期間内'+r.periodDays+'取得日':''}</td><td>${r.complete?r.customers+'名'+(averageBasis(r)?'<br>'+averageBasis(r):''):'平均に必要な時間が未取得（'+r.hours.join('・')+'時のみ）'}</td><td>${r.util==null?'-':r.util+'%'}</td><td>${r.share==null?'-':r.share+'%'}</td></tr>`).join('')+'</tbody></table>':'<p>データなし</p>';
 }
 function renderTrendDetails(rows,selected,time){
  const latest=chartDate;
  const current=rows.filter(r=>r.date===latest).sort((a,b)=>(b.share??-1)-(a.share??-1));
- $('chartValues').innerHTML='<table><thead><tr><th>選択日 / 店舗</th><th>客数</th><th>シェア</th></tr></thead><tbody>'+current.filter(r=>selected.includes(r.store)).map(r=>`<tr><td>${r.date}${r.periodEnd?'〜'+r.periodEnd:''}<br>${esc(r.store)}${r.days!=null?'<br>'+r.days+'日分 / 期間内'+r.periodDays+'取得日':''}</td><td>${r.customers==null?'3回分未取得':r.customers+'名'}</td><td>${r.share==null?'未報告':r.share+'%'}${r.shareSource==='calculated'?'（算出）':''}</td></tr>`).join('')+'</tbody></table>';
+ $('chartValues').innerHTML='<table><thead><tr><th>選択日 / 店舗</th><th>客数</th><th>シェア</th></tr></thead><tbody>'+current.filter(r=>selected.includes(r.store)).map(r=>`<tr><td>${r.date}${r.periodEnd?'〜'+r.periodEnd:''}<br>${esc(r.store)}${r.days!=null?'<br>'+r.days+'日分 / 期間内'+r.periodDays+'取得日':''}</td><td>${r.customers==null?'平均に必要な時間が未取得':r.customers+'名'}</td><td>${r.share==null?'未報告':r.share+'%'}${r.shareSource==='calculated'?'（算出）':''}</td></tr>`).join('')+'</tbody></table>';
  const own=current.find(r=>r.store===TARGET);
  if(!own||own.share==null){$('eventCompare').textContent='この日時・種別の帯広店データがないため、シェアを比較できません。';return;}
  const winning=current.filter(r=>r.store!==TARGET&&r.share!=null&&r.share>own.share);

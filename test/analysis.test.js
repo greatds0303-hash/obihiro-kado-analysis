@@ -233,3 +233,11 @@ test('機種群の台数は時間・月・期間の平均と範囲を算出し�
  specials[0].machines=null;assert.equal(averageTrendRows({specials},{group:'ジャグラー'})[0].machines,null);
  assert.equal(periodTrendRows(averageTrendRows({specials},{group:'ジャグラー'}),'month')[0].machines,null);
 });
+test('11時だけ未報告なら15・19時平均を使い、市場合計と前日比較も成立する',async()=>{
+ const {averageTrendRows,marketSizeRows,marketSnapshot}=await import('../public/analysis.js');
+ const summaries=[];for(const date of ['2026-11-18','2026-11-19'])for(const time of [11,15,19])for(const store of ['A','B']){if(date==='2026-11-19'&&store==='B'&&time===11)continue;summaries.push({date,time,store,customers:store==='A'?100:time===15?246:191,util:store==='A'?50:time===15?43:33});}
+ const rows=averageTrendRows({summaries}),today=rows.filter(r=>r.date==='2026-11-19'),prior=rows.filter(r=>r.date==='2026-11-18'),b=today.find(r=>r.store==='B');
+ assert.equal(b.customers,218.5);assert.equal(b.util,38);assert.equal(b.complete,true);assert.equal(b.averageBasis,'15・19時平均');assert.equal(marketSizeRows({summaries},{from:'2026-11-19',to:'2026-11-19'})[0].customers,318.5);assert.equal(marketSnapshot(today,prior,'B').comparable,true);
+ assert.equal(Math.round(today.reduce((n,r)=>n+r.share,0)),100);
+ const incomplete=averageTrendRows({summaries:summaries.filter(r=>r.time!==19)});assert.ok(incomplete.every(r=>r.customers===null));
+});

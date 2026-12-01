@@ -461,3 +461,14 @@ test('曜日別平均客数は全店舗を比較し月別・指定期間・時�
  await page.locator('#time').selectOption('11');await expect(page.locator('#weekdayPeaks')).toContainText('★ 火曜 30人');await expect(page.locator('#weekdayStore')).toHaveValue('ひまわり帯広店');await expect(page.locator('#weekdayMonth')).toHaveValue('2026-10');
  await page.locator('#weekdayMonth').selectOption('2026-09');await expect(page.locator('#weekdayPeaks')).toContainText('★ 月曜 100人');await page.locator('#weekdayMonth').selectOption('');await expect(page.locator('#weekdayContext')).toContainText('2026-07-04〜2026-10-12');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();expect(errors).toEqual([]);
 });
+test('11時未報告は15・19時平均で市場・比較・月・曜日へ反映し再読込後も維持',async({page})=>{
+ await page.goto('/');const d={summaries:[],records:[],specials:[]};
+ for(const date of ['2026-11-18','2026-11-19'])for(const time of [11,15,19])for(const store of ['イーグル スクエア帯広店','ひまわり帯広店']){if(date==='2026-11-19'&&store==='ひまわり帯広店'&&time===11)continue;const r={date,time,store,customers:store==='イーグル スクエア帯広店'?100:time===15?246:191,util:50,machines:100};d.summaries.push(r);d.records.push({...r,rate:'20S'});d.specials.push({...r,group:'ジャグラー'})}
+ await page.locator('#restoreFile').setInputFiles({name:'delayed-open.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(d))});
+ await page.locator('#store').selectOption('ひまわり帯広店');await expect(page.locator('#kLatest')).toHaveText('218.5');await expect(page.locator('#latestCustomerInfo')).toContainText('15・19時平均');
+ await page.locator('#from').fill('2026-11-19');await page.locator('#from').dispatchEvent('change');await expect(page.locator('#marketSizeRows').locator('tr').filter({hasText:'全種別'})).toContainText('318.5名');
+ await page.locator('#insightMode').selectOption('day');await expect(page.locator('#insightContent')).toContainText('市場の平均客数は 318.5人');await expect(page.locator('#tableWrap')).toContainText('15・19時平均');
+ await page.locator('#weekdayMonth').selectOption('2026-11');await expect(page.locator('#weekdayPeaks')).toContainText('木曜 218.5人');
+ await page.locator('#summaryAggregation').selectOption('month');await expect(page.locator('#tableWrap')).toContainText('15・19時平均を1日含む');
+ await page.reload();await page.locator('#store').selectOption('ひまわり帯広店');await expect(page.locator('#kLatest')).toHaveText('218.5');
+});
