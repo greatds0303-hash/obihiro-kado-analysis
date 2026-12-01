@@ -33,55 +33,16 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
 .install-banner{display:none;position:fixed;left:12px;right:12px;bottom:82px;z-index:40;background:#0b2d5c;color:#fff;padding:12px;border-radius:12px;box-shadow:0 4px 20px #0004}.install-banner.show{display:block}
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}.filters{grid-template-columns:repeat(2,1fr)}.compare{grid-template-columns:1fr}.wrap{padding:9px}}
 .insight-matrix th:first-child,.insight-matrix td:first-child{position:sticky;left:0;background:#f8f9fc;z-index:2;min-width:85px}.insight-matrix th:first-child{z-index:3}.insight-matrix td{min-width:165px;white-space:normal;line-height:1.8}.insight-link{background:none;border:0;color:#0f62fe;text-decoration:underline;font:inherit;padding:4px;cursor:pointer}#insightContent{line-height:1.8}#insightContent .delta-up{color:#172033}#insightContent .delta-down{color:#c13d3d}</style>
-<link rel="stylesheet" href="./market-report.css?v=41">
 </head>
 <body>
 <div class="topbar"><div class="title">EAGLE 帯広店 稼働分析</div><div class="sub">メール自動同期・VMG解析・端末内保存</div></div>
 
 <div class="wrap" id="home">
   <div id="appUpdate" class="card" hidden><b>新しい版が使えます</b><p class="small">操作中の自動再読み込みは行いません。</p><button class="btn" id="applyUpdate">最新版に更新</button></div>
-  <section class="card market" id="market" aria-labelledby="marketTitle">
-    <div class="market-header">
-      <div><h1 id="marketTitle">市場の要約</h1><p id="marketScope" class="market-scope"></p></div>
-      <div class="row market-actions" id="marketActions" hidden>
-        <button class="btn gray" id="marketCopy" type="button">要約をコピー</button>
-        <button class="btn" id="marketPrint" type="button">印刷・PDF</button>
-      </div>
-    </div>
-    <div class="market-filters">
-      <div class="field"><label for="marketPreset">表示期間</label><select id="marketPreset"><option value="1">最新日</option><option value="7" selected>直近7日</option><option value="14">直近14日</option><option value="30">直近30日</option><option value="90">直近90日</option><option value="all">全期間</option><option value="custom">日付を指定</option></select></div>
-      <div class="field"><label for="marketFrom">開始日</label><input type="date" id="marketFrom"></div>
-      <div class="field"><label for="marketTo">終了日</label><input type="date" id="marketTo"></div>
-      <div class="field"><label for="marketTime">報告時刻</label><select id="marketTime"><option value="11">11時</option><option value="15">15時</option><option value="19">19時</option><option value="average" selected>11・15・19時の平均</option></select></div>
-    </div>
-    <p id="marketStatus" class="market-note" role="status"></p>
-    <div id="marketResults" hidden>
-      <div class="market-metrics" id="marketMetrics"></div>
-      <p id="marketComparison" class="market-note"></p>
-      <div class="market-brief">
-        <h2>会議で伝えるポイント</h2>
-        <p id="marketConclusion"></p>
-        <p id="marketCompetition"></p>
-        <p id="marketFollowup"></p>
-      </div>
-      <div class="market-details">
-        <div class="market-trend">
-          <h2>市場の客数推移</h2>
-          <canvas id="marketChart" role="img" aria-label="日別の市場客数の推移"></canvas>
-          <details><summary>日別の数値</summary><div class="scroll" id="marketDaily"></div></details>
-        </div>
-        <div>
-          <h2>店舗別の動き</h2>
-          <div class="scroll market-stores" id="marketStores"></div>
-        </div>
-      </div>
-      <p id="marketMethod" class="market-note"></p>
-    </div>
-    <div id="marketFeedback" class="market-note market-feedback" role="status"></div>
-  </section>
+  <div class="msg" id="averageRule">平均の計算：11・15・19時がそろう日は3回平均。11時がなく15・19時がそろう店舗は2回平均で集計します。市場客数は各店舗の平均客数の合計です。15時または19時も不足する場合は未取得になります。</div>
   <section class="card" id="marketInsights">
-    <b>店舗×種別の増減</b>
-    <div class="field" style="margin-top:10px"><label for="insightMode">比較方法</label><select id="insightMode"><option value="month">対象月と前月の同じ日付範囲</option><option value="day">最新の表示日と前日</option><option value="week">最新の表示日と前週の同じ曜日</option><option value="weekday">最新の表示日と直近4週間の同じ曜日</option></select></div>
+    <b>市場の要約・店舗×種別の増減</b>
+    <div class="field" style="margin-top:10px"><label for="insightMode">比較方法</label><select id="insightMode"><option value="month">最新の表示月と前月の平均</option><option value="day">最新の表示日と前日</option><option value="week">最新の表示日と前週の同じ曜日</option><option value="weekday">最新の表示日と直近4週間の同じ曜日</option></select></div>
     <div id="insightContent" aria-live="polite"></div>
   </section>
   <div class="card" id="shareAlerts">
@@ -98,7 +59,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
     <div id="weekdayPeaks" class="market-note"></div>
     <div id="weekdayBars" style="margin:12px 0" aria-label="曜日別平均客数の棒グラフ"></div>
     <div class="scroll" id="weekdayTable"></div>
-    <p class="small">青はその店舗の期間平均以上、赤は平均以下。★強いは客数最多、▼弱いは最少の曜日（同率はすべて）。強弱は各店舗自身の客数傾向で、競合への勝ち負けではありません。期間平均は取得した各日の客数を平均します。表は右へスクロールできます。客数は延べ来店人数ではなく報告時点の人数です。各曜日の取得日数を併記し、未取得は0人にしません。時間「すべて」は11・15・19時がそろった日の平均です。祝日・イベント日も含むため、少ない日数での順位は参考値です。</p>
+    <p class="small">青はその店舗の期間平均以上、赤は平均以下。★強いは客数最多、▼弱いは最少の曜日（同率はすべて）。強弱は各店舗自身の客数傾向で、競合への勝ち負けではありません。期間平均は取得した各日の客数を平均します。表は右へスクロールできます。客数は延べ来店人数ではなく報告時点の人数です。各曜日の取得日数を併記し、未取得は0人にしません。時間「すべて」は原則11・15・19時平均、11時未報告なら15・19時平均です。祝日・イベント日も含むため、少ない日数での順位は参考値です。</p>
   </section>
   <div class="card" id="marketSize">
     <b>市場客数（全種別・種別別）</b>
@@ -106,7 +67,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
     <p class="small" id="marketSizeContext"></p>
     <div style="overflow-x:auto"><table><thead><tr><th>種別</th><th>市場客数・前月比</th><th>集計状況</th></tr></thead><tbody id="marketSizeRows"></tbody></table></div>
     <p class="small">前月比は選択期間の1か月前と比較します。月全体を選んだ場合は前月全体と比較。増加・横ばいは黒、減少は赤で表示します。報告店舗・取得日が異なる場合は比較不可です。</p>
-    <p class="small">報告された全店舗の客数を日ごとに合計し、指定期間で平均します。店舗・貸玉の絞り込みに関係なく全種別を表示。時間「すべて」は11・15・19時の平均です。3回そろわない日や時間ごとに報告店舗が異なる日は平均から除外します。全種別は店舗総合の客数を使用し、種別別は貸玉別の報告を使用するため、報告内容により合計が一致しない場合があります。</p>
+    <p class="small">報告された全店舗の客数を日ごとに合計し、指定期間で平均します。店舗・貸玉の絞り込みに関係なく全種別を表示。時間「すべて」は11・15・19時の平均です。11時未報告の店舗は15・19時平均を使用し、それ以外の不足がある日は集計から除外します。全種別は店舗総合の客数を使用し、種別別は貸玉別の報告を使用するため、報告内容により合計が一致しない場合があります。</p>
   </div>
   <div class="card">
     <div class="row" style="justify-content:space-between"><b>メール本文を取り込む</b><span id="networkStatus" class="small" role="status"></span></div>
@@ -139,7 +100,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
       <div class="kpi"><div class="v" id="kDays">0</div><div class="l">日数</div></div>
       <div class="kpi"><div class="v" id="kRecords">0</div><div class="l">貸玉レコード</div></div>
       <div class="kpi"><div class="v" id="kStores">0</div><div class="l">店舗数</div></div>
-      <div class="kpi"><div class="v" id="kLatest">-</div><label class="l" for="latestTime">最新客数（時間帯）</label><select id="latestTime" style="width:100%;padding:7px;border:1px solid var(--line);border-radius:8px;background:white;margin-top:6px"><option value="11">11時</option><option value="15">15時</option><option value="19">19時</option><option value="average" selected>全体（3回平均）</option></select><div class="small" id="latestCustomerInfo" style="margin-top:5px"></div></div>
+      <div class="kpi"><div class="v" id="kLatest">-</div><label class="l" for="latestTime">最新客数（時間帯）</label><select id="latestTime" style="width:100%;padding:7px;border:1px solid var(--line);border-radius:8px;background:white;margin-top:6px"><option value="11">11時</option><option value="15">15時</option><option value="19">19時</option><option value="average" selected>全体（1日平均）</option></select><div class="small" id="latestCustomerInfo" style="margin-top:5px"></div></div>
       <div class="kpi"><div class="v" id="kRange">-</div><div class="l">期間</div></div>
     </div>
   </div>
@@ -188,7 +149,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
     <b>客数（名）</b><div class="chart-frame"><canvas id="chart" role="img"></canvas></div>
     <b>客数シェア（%）</b><div class="chart-frame"><canvas id="shareChart" role="img"></canvas></div>
     <p class="small">シェアは客数データから計算します。毎日は同日時・同種別の全報告店舗が母数。週間・月間は期間内の客数合計からシェアを計算し、客数は取得日の1日平均を表示します。未報告日は0として扱いません。</p>
-    <b>稼働率（%）</b><div class="chart-frame"><canvas id="utilChart" role="img"></canvas></div><div id="chartValues" class="scroll"></div><b id="averageTitle">11・15・19時 平均（選択日・全店舗）</b><p class="small">客数・稼働率・各時間のシェアを3回分で平均します。シェアは各時間の客数から計算。3回そろっていない店舗は平均を表示しません。</p><div id="dailyAverage" class="scroll"></div>
+    <b>稼働率（%）</b><div class="chart-frame"><canvas id="utilChart" role="img"></canvas></div><div id="chartValues" class="scroll"></div><b id="averageTitle">11・15・19時 平均（選択日・全店舗）</b><p class="small">客数・稼働率・各時間のシェアを3回分で平均します。シェアは各時間の客数から計算。11時未報告の店舗は15・19時平均を使用します。2回平均を含む日のシェアは店舗平均客数から再計算します。</p><div id="dailyAverage" class="scroll"></div>
     <b>帯広店をシェアで上回る店舗のイベント（選択日）</b><div id="eventCompare" class="scroll"></div>
   </div>
 
@@ -208,7 +169,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
     <div id="summaryControls" class="row" style="margin-top:10px">
       <label>表示単位 <select id="summaryAggregation"><option value="average" selected>1日平均（11・15・19時の平均）</option><option value="time">時間別</option><option value="range">指定期間の平均（11・15・19時）</option><option value="month">月ごとの平均（11・15・19時）</option></select></label>
       <label id="summaryHourField" hidden>時間 <select id="summaryHour"><option value="11">11時</option><option value="15">15時</option><option value="19">19時</option></select></label><label>店舗表示 <select id="summaryScope"><option value="all" selected>全店舗まとめて</option><option value="selected">選択中の店舗</option></select></label>
-      <span class="small">1日平均は3回の平均値です。3回分がそろわない日は未取得と表示します。</span>
+      <span class="small">1日平均は原則3回平均です。11時未報告なら15・19時平均を使用します。</span>
     </div>
     <section id="detailCharts" hidden style="margin-top:12px">
       <div class="chart-controls">
@@ -225,7 +186,7 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
       <b>客数シェア（%）</b><div class="chart-frame"><canvas id="detailShare" role="img"></canvas></div>
       <b>稼働率（%）</b><div class="chart-frame"><canvas id="detailUtil" role="img"></canvas></div>
       <b>台数（台）</b><p class="small">日平均・週・月・指定期間は台数も平均で表示します。表の台数範囲と比較元台数・台数差を合わせて確認できます。減台だけが客数減少の原因とは限りません。</p><div class="chart-frame"><canvas id="detailMachines" role="img"></canvas></div>
-      <p class="small">シェアは同じカテゴリーの全報告店舗の客数から算出。3回平均は11・15・19時がそろった日のみ集計。グラフをタッチすると店舗名・日付・値を表示します。</p>
+      <p class="small">シェアは同じカテゴリーの全報告店舗の客数から算出。平均は原則11・15・19時、11時未報告なら15・19時で集計。グラフをタッチすると店舗名・日付・値を表示します。</p>
       <div id="detailChartValues" class="scroll"></div>
     </section>
     <div id="monthlyCustomerGrowth" hidden aria-live="polite"></div>
@@ -247,6 +208,6 @@ table{border-collapse:collapse;width:100%;font-size:12px}th,td{border-bottom:1px
 
 <div class="install-banner" id="installBanner"><b>ホーム画面に追加できます</b><div class="small" style="color:#dce7ff;margin-top:3px">通常のアプリのようにアイコンから起動できます。</div><div class="row" style="margin-top:8px"><button class="btn" id="installBtn">インストール</button><button class="btn gray" id="installClose">閉じる</button></div></div>
 
-<script type="module" src="./pwa.js?v=42"></script>
+<script type="module" src="./pwa.js"></script>
 </body>
 </html>

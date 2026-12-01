@@ -81,7 +81,7 @@ export function rateCategory(rate){
  return rate;
 }
 // Market size is an average of daily market counts, never a sum across days.
-// Three-hour averages require the same reporting stores at all three hours.
+// Average each store first; an absent 11:00 observation may use 15:00 and 19:00.
 export function marketSizeRows(data,{from='',to='',time='average'}={}){
  if(from&&to&&from>to)return [];
  const inRange=r=>(!from||r.date>=from)&&(!to||r.date<=to),records=(data.records||[]).filter(inRange);
@@ -97,7 +97,10 @@ export function marketSizeRows(data,{from='',to='',time='average'}={}){
    if(!times.has(r.time))times.set(r.time,[]);times.get(r.time).push(r);
   }
   const valid=[];
-  for(const [date,times] of dates){
+  if(time==='average'){
+   const daily=averageTrendRows(data,{from,to,...(category==='全種別'?{}:{rate:category})});
+   for(const date of dates.keys()){const rows=daily.filter(r=>r.date===date);if(!rows.length||rows.some(r=>!Number.isFinite(r.customers)))continue;valid.push({date,customers:rows.reduce((sum,r)=>sum+r.customerMean,0),stores:rows.map(r=>r.store).sort()});}
+  }else for(const [date,times] of dates){
    const samples=hours.map(hour=>times.get(hour)||[]),cohorts=samples.map(rows=>JSON.stringify([...new Set(rows.map(r=>r.store))].sort()));
    if(!samples.every(rows=>rows.length&&rows.every(r=>Number.isFinite(r.customers)))||!cohorts.every(c=>c===cohorts[0]))continue;
    valid.push({date,customers:samples.reduce((sum,rows)=>sum+rows.reduce((n,r)=>n+r.customers,0),0)/hours.length,stores:[...new Set(samples[0].map(r=>r.store))].sort()});
@@ -147,11 +150,15 @@ export function averageTrendRows(data,filters={}){
  for(const time of [11,15,19])for(const row of trendRows(data,{...filters,time})){
   const key=JSON.stringify([row.date,row.store]);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(row);
  }
- return [...buckets.values()].map(rows=>{
-  const hours=rows.map(r=>r.time).sort((a,b)=>a-b),complete=hours.length===3;
-  const mean=key=>complete&&rows.every(r=>Number.isFinite(r[key]))?Math.round(rows.reduce((sum,r)=>sum+r[key],0)/3*10)/10:null;
-  return {...rows[0],time:'average',hours,complete,...capacityStats(complete?rows:[]),customers:mean('customers'),util:mean('util'),share:mean('share'),shareSource:'calculated'};
+ const averages=[...buckets.values()].map(rows=>{
+  const hours=rows.map(r=>r.time).sort((a,b)=>a-b),fallback=hours.length===2&&hours[0]===15&&hours[1]===19,complete=hours.length===3||fallback;
+  const mean=key=>complete&&rows.every(r=>Number.isFinite(r[key]))?Math.round(rows.reduce((sum,r)=>sum+r[key],0)/rows.length*10)/10:null;
+  return {...rows[0],time:'average',hours,complete,averageBasis:fallback?'15・19時平均':'11・15・19時平均',fallbackDays:fallback?1:0,customerMean:complete&&rows.every(r=>Number.isFinite(r.customers))?rows.reduce((sum,r)=>sum+r.customers,0)/rows.length:null,...capacityStats(complete?rows:[]),customers:mean('customers'),util:mean('util'),share:mean('share'),shareSource:'calculated'};
  });
+ // Mixed observation counts need a shared denominator based on store averages.
+ const mixedDates=new Set(averages.filter(r=>r.fallbackDays).map(r=>r.date));
+ const markets=new Map();for(const row of averages)if(mixedDates.has(row.date)){const m=markets.get(row.date)||{total:0,valid:true};m.valid=m.valid&&Number.isFinite(row.customerMean);m.total+=row.customerMean||0;markets.set(row.date,m);}
+ return averages.map(row=>{const m=markets.get(row.date);return m?{...row,share:m.valid&&m.total>0&&Number.isFinite(row.customerMean)?Math.round(row.customerMean/m.total*1000)/10:null}:row;});
 }
 export function periodBounds(date,period){
  const start=new Date(`${date}T00:00:00Z`);if(!Number.isFinite(start.getTime()))return null;
@@ -174,7 +181,7 @@ export function periodTrendRows(rows,period='day'){
  return [...buckets.values()].map(source=>{
   const bounds=periodBounds(source[0].date,period),valid=source.filter(r=>Number.isFinite(r.customers)),market=markets.get(bounds.start);
   const sum=valid.reduce((n,r)=>n+r.customers,0),mean=key=>{const values=valid.map(r=>r[key]).filter(Number.isFinite);return values.length?Math.round(values.reduce((n,v)=>n+v,0)/values.length*10)/10:null;};
-  return {...source[0],date:bounds.start,periodEnd:bounds.end,period,...capacityStats(valid),days:valid.length,reportedDays:source.length,coverageDates:valid.map(r=>r.date).sort(),periodDays:market.dates.size,complete:valid.length>0,customers:mean('customers'),util:mean('util'),share:valid.length&&market.sum>0?Math.round(sum/market.sum*1000)/10:null,shareSource:'calculated',marketTotal:market.dates.size?Math.round(market.sum/market.dates.size*10)/10:null};
+  return {...source[0],date:bounds.start,periodEnd:bounds.end,period,fallbackDays:valid.reduce((n,r)=>n+(r.fallbackDays||0),0),...capacityStats(valid),days:valid.length,reportedDays:source.length,coverageDates:valid.map(r=>r.date).sort(),periodDays:market.dates.size,complete:valid.length>0,customers:mean('customers'),util:mean('util'),share:valid.length&&market.sum>0?Math.round(sum/market.sum*1000)/10:null,shareSource:'calculated',marketTotal:market.dates.size?Math.round(market.sum/market.dates.size*10)/10:null};
  });
 }
 export function marketSnapshot(current,previous,target){
@@ -184,7 +191,7 @@ export function marketSnapshot(current,previous,target){
   const fullDays=r.periodEnd?Math.round((Date.parse(r.periodEnd)-Date.parse(r.date))/86400000)+1:0;
   return r.period==='month'&&offsets.length===fullDays&&offsets.every((offset,i)=>offset===i)?'full-month':offsets;
  };
- const signature=rows=>JSON.stringify(rows.map(r=>[r.store,r.complete??true,r.hours||[],coverage(r)]).sort((a,b)=>a[0].localeCompare(b[0])));
+ const signature=rows=>JSON.stringify(rows.map(r=>[r.store,r.complete??true,r.time==='average'&&r.complete?'daily-average':r.hours||[],coverage(r)]).sort((a,b)=>a[0].localeCompare(b[0])));
  const comparable=previous.length>0&&signature(current)===signature(previous);
  const own=current.find(r=>r.store===target),prevOwn=previous.find(r=>r.store===target);
  const ranked=current.filter(r=>Number.isFinite(r.share)).sort((a,b)=>b.share-a.share);
@@ -200,7 +207,7 @@ export function rangeTrendRows(rows,from,to){
  return [...buckets.values()].map(group=>{
   const valid=group.filter(r=>Number.isFinite(r.customers)),sum=valid.reduce((n,r)=>n+r.customers,0);
   const mean=key=>{const values=valid.map(r=>r[key]).filter(Number.isFinite);return values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length*10)/10:null;};
-  return {...group[0],date:from,periodEnd:to,period:'range',...capacityStats(valid),customers:mean('customers'),util:mean('util'),share:valid.length&&marketSum>0?Math.round(sum/marketSum*1000)/10:null,days:valid.length,reportedDays:group.length,coverageDates:valid.map(r=>r.date).sort(),periodDays:days.size,marketTotal:days.size?Math.round(marketSum/days.size*10)/10:null};
+  return {...group[0],date:from,periodEnd:to,period:'range',fallbackDays:valid.reduce((n,r)=>n+(r.fallbackDays||0),0),...capacityStats(valid),customers:mean('customers'),util:mean('util'),share:valid.length&&marketSum>0?Math.round(sum/marketSum*1000)/10:null,days:valid.length,reportedDays:group.length,coverageDates:valid.map(r=>r.date).sort(),periodDays:days.size,marketTotal:days.size?Math.round(marketSum/days.size*10)/10:null};
  });
 }
 
@@ -218,14 +225,14 @@ export function shareDeclineAlerts(data,{target,time='average'}={}){
  let checked=0;
  for(const item of [...categories,...groups]){
   const source={records:recentRates.get(item.name)||[],specials:recentGroups.get(item.name)||[]};
-  const samples=hours.map(hour=>trendRows(source,{...item.filters,time:hour,from:dates[0],to:latest}));
+  const samples=time==='average'?[averageTrendRows(source,{...item.filters,from:dates[0],to:latest})]:hours.map(hour=>trendRows(source,{...item.filters,time:hour,from:dates[0],to:latest}));
   const cohorts=dates.map(date=>JSON.stringify(samples.map(rows=>rows.filter(r=>r.date===date&&Number.isFinite(r.customers)).map(r=>r.store).sort())));
   const enough=samples.every(rows=>dates.every(date=>rows.filter(r=>r.date===date&&Number.isFinite(r.customers)).length>=2&&rows.some(r=>r.date===date&&r.store===target&&Number.isFinite(r.share))));
   if(!enough){unavailable.push({...item,reason:'3日分の自店・競合データが不足'});continue;}
   if(!cohorts.every(value=>value===cohorts[0])){unavailable.push({...item,reason:'日ごとに報告店舗が異なる'});continue;}
-  const shares=dates.map(date=>samples.reduce((sum,rows)=>sum+rows.find(r=>r.date===date&&r.store===target).share,0)/hours.length).map(v=>Math.round(v*10)/10);
+  const shares=dates.map(date=>samples.reduce((sum,rows)=>sum+rows.find(r=>r.date===date&&r.store===target).share,0)/samples.length).map(v=>Math.round(v*10)/10);
   checked++;
-  const means=dates.map(date=>samples.reduce((sum,rows)=>sum+rows.find(r=>r.date===date&&r.store===target).customers,0)/hours.length);
+  const means=dates.map(date=>samples.reduce((sum,rows)=>sum+rows.find(r=>r.date===date&&r.store===target).customers,0)/samples.length);
   const shareDeclining=shares[0]>shares[1]&&shares[1]>shares[2],customerDeclining=item.kind==='機種群'&&monitoredGroups.has(item.name)&&means[0]>means[1]&&means[1]>means[2];
   if(shareDeclining||customerDeclining){
    const customers=means.map(v=>Math.round(v*10)/10),customerChange=Math.round((means[2]-means[0])*10)/10;
